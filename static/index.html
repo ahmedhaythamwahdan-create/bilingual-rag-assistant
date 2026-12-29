@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bilingual Policy & FAQ RAG Assistant</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --success: #34d399;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Cairo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
+    .container { max-width: 980px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 { font-size: 1.5rem; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .lang-btn {
+      background: var(--card);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 { font-size: 0.95rem; margin-bottom: 12px; color: var(--accent); }
+    .doc-item {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      font-size: 0.85rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge {
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #0ea5e922;
+      color: var(--accent);
+      border: 1px solid #0ea5e944;
+    }
+    .badge.refused { background: #f59e0b22; color: var(--warn); border-color: #f59e0b55; }
+    .badge.ok { background: #10b98122; color: var(--success); border-color: #10b98155; }
+    .upload-box { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+    .upload-box input { width: 100%; font-size: 0.8rem; color: var(--muted); margin-bottom: 8px; }
+    button.primary {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.primary:disabled { opacity: 0.5; cursor: wait; }
+    .ask-row { display: flex; gap: 10px; margin-bottom: 12px; }
+    .ask-row input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .chip {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .chip:hover { color: var(--text); border-color: var(--accent); }
+    .answer-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      margin-bottom: 12px;
+    }
+    .metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .citation {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      margin-top: 8px;
+      background: #0f172a88;
+      font-size: 0.85rem;
+    }
+    .citation-header {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1 id="title">Bilingual Policy & FAQ RAG Assistant</h1>
+        <p class="subtitle" id="subtitle">Grounded EN/AR answers with citations, refusal guardrails, and cost observability.</p>
+      </div>
+      <button class="lang-btn" id="langToggle" onclick="toggleLang()">العربية (RTL)</button>
+    </header>
+
+    <div class="grid">
+      <aside class="card">
+        <h2 id="docsTitle">Indexed Documents</h2>
+        <div id="docsList" class="muted">Loading...</div>
+        <div class="upload-box">
+          <input type="file" id="fileInput" accept=".md,.txt" />
+          <button class="primary" style="width:100%" onclick="uploadDoc()" id="uploadBtn">Upload .md / .txt</button>
+          <p id="uploadStatus" class="muted" style="margin-top:6px;"></p>
+        </div>
+      </aside>
+
+      <main class="card">
+        <h2 id="askTitle">Ask a Question</h2>
+        <div class="ask-row">
+          <input type="text" id="queryInput" placeholder="e.g. How long do refunds take? / كم مدة الاسترجاع؟" />
+          <button class="primary" id="askBtn" onclick="askQuestion()">Ask</button>
+        </div>
+        <div class="chips">
+          <button class="chip" onclick="quickAsk('How long do refunds take after return?')">Refund time (EN)</button>
+          <button class="chip" onclick="quickAsk('What does the warranty exclude?')">Warranty exclusions (EN)</button>
+          <button class="chip" onclick="quickAsk('كم مدة الاسترجاع للمنتجات؟')">مدة الاسترجاع (AR)</button>
+          <button class="chip" onclick="quickAsk('ما هي ساعات عمل الدعم الفني؟')">ساعات الدعم (AR)</button>
+          <button class="chip" onclick="quickAsk('Who won the 2022 World Cup?')">Out-of-scope test</button>
+        </div>
+        <div id="resultArea">
+          <p class="muted" id="placeholderText">Ask a question in English or Arabic to inspect retrieved sources, citations, and latency metrics.</p>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    let currentLang = "en";
+    const i18n = {
+      en: {
+        dir: "ltr", toggle: "العربية (RTL)",
+        title: "Bilingual Policy & FAQ RAG Assistant",
+        subtitle: "Grounded EN/AR answers with citations, refusal guardrails, and cost observability.",
+        docsTitle: "Indexed Documents", uploadBtn: "Upload .md / .txt",
+        askTitle: "Ask a Question", askBtn: "Ask",
+        placeholder: "e.g. How long do refunds take? / كم مدة الاسترجاع؟",
+      },
+      ar: {
+        dir: "rtl", toggle: "English (LTR)",
+        title: "مساعد السياسات والأسئلة الشائعة ثنائي اللغة (RAG)",
+        subtitle: "إجابات موثقة بالعربية والإنجليزية مع مصادر واضحة وحماية من الهلوسة وقياس التكلفة.",
+        docsTitle: "الوثائق المفهرسة", uploadBtn: "رفع ملف .md / .txt",
+        askTitle: "اطرح سؤالاً", askBtn: "إرسال",
+        placeholder: "مثال: كم مدة الاسترجاع؟ أو ما هي ساعات عمل الدعم؟",
+      }
+    };
+
+    function toggleLang() {
+      currentLang = currentLang === "en" ? "ar" : "en";
+      const t = i18n[currentLang];
+      document.documentElement.dir = t.dir;
+      document.documentElement.lang = currentLang;
+      document.getElementById("langToggle").textContent = t.toggle;
+      document.getElementById("title").textContent = t.title;
+      document.getElementById("subtitle").textContent = t.subtitle;
+      document.getElementById("docsTitle").textContent = t.docsTitle;
+      document.getElementById("uploadBtn").textContent = t.uploadBtn;
+      document.getElementById("askTitle").textContent = t.askTitle;
+      document.getElementById("askBtn").textContent = t.askBtn;
+      document.getElementById("queryInput").placeholder = t.placeholder;
+    }
+
+    async function loadDocs() {
+      const res = await fetch("/api/documents");
+      const data = await res.json();
+      const el = document.getElementById("docsList");
+      el.innerHTML = data.documents.map(d =>
+        `<div class="doc-item"><span>${d.name}</span><span class="badge">${d.language.toUpperCase()} · ${d.chunks}</span></div>`
+      ).join("") + `<p class="muted">Total chunks: ${data.total_chunks}</p>`;
+    }
+
+    async function uploadDoc() {
+      const input = document.getElementById("fileInput");
+      const status = document.getElementById("uploadStatus");
+      if (!input.files.length) { status.textContent = "Select a .md or .txt file first."; return; }
+      const form = new FormData();
+      form.append("file", input.files[0]);
+      const res = await fetch("/api/documents/upload", { method: "POST", body: form });
+      const data = await res.json();
+      status.textContent = res.ok ? `Uploaded ${data.uploaded} (${data.chunks_added} chunks)` : data.detail;
+      loadDocs();
+    }
+
+    function quickAsk(q) {
+      document.getElementById("queryInput").value = q;
+      askQuestion();
+    }
+
+    async function askQuestion() {
+      const query = document.getElementById("queryInput").value.trim();
+      if (!query) return;
+      const btn = document.getElementById("askBtn");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query, top_k: 3 })
+        });
+        const data = await res.json();
+        const statusBadge = data.refused
+          ? `<span class="badge refused">Refused (Guardrail)</span>`
+          : `<span class="badge ok">Grounded Answer</span>`;
+        const citationsHtml = data.citations.length
+          ? `<h2 style="margin-top:8px;">Citations</h2>` + data.citations.map(c =>
+              `<div class="citation">
+                 <div class="citation-header"><span>[${c.index}] ${c.source} — ${c.section}</span><span>score: ${c.score}</span></div>
+                 <div class="muted">${c.snippet}</div>
+               </div>`
+            ).join("")
+          : "";
+        document.getElementById("resultArea").innerHTML = `
+          <div class="metrics">
+            ${statusBadge}
+            <span class="badge">provider: ${data.provider}</span>
+            <span class="badge">${data.latency_ms} ms</span>
+            <span class="badge">tokens: ${data.prompt_tokens} in / ${data.completion_tokens} out</span>
+            <span class="badge">est. cost: $${data.estimated_cost_usd.toFixed(6)}</span>
+          </div>
+          <div class="answer-box">${data.answer}</div>
+          ${citationsHtml}
+        `;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById("queryInput").addEventListener("keydown", e => {
+      if (e.key === "Enter") askQuestion();
+    });
+
+    loadDocs();
+  </script>
+</body>
+</html>
