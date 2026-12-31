@@ -1,7 +1,12 @@
 """Pytest suite for the Bilingual EN/AR RAG Assistant."""
+import os
+import tempfile
+
+os.environ["UPLOAD_DIR"] = tempfile.mkdtemp()
+
 from fastapi.testclient import TestClient
 
-from app.chunker import chunk_document, detect_language
+from app.chunker import Chunk, chunk_document, detect_language
 from app.main import app, bootstrap_sample_docs
 from app.retrieval import normalize_arabic
 
@@ -79,3 +84,25 @@ def test_upload_document_and_query():
     ask_resp = client.post("/api/ask", json={"query": "How long does delivery to Mars take?"})
     assert ask_resp.status_code == 200
     assert "210" in ask_resp.json()["answer"]
+
+
+def test_oversized_upload_is_rejected():
+    resp = client.post("/api/documents/upload", files={"file": ("big.txt", b"a" * 1_000_001, "text/plain")})
+    assert resp.status_code == 413
+
+
+def test_uploads_survive_a_restart():
+    client.post("/api/documents/upload", files={"file": ("keep.md", b"## Moon\nDelivery to the Moon takes 3 days.", "text/markdown")})
+    bootstrap_sample_docs()
+    names = {d["name"] for d in client.get("/api/documents").json()["documents"]}
+    assert "keep.md" in names
+
+
+def test_embedding_retriever_ranks_by_similarity(monkeypatch):
+    from app import embeddings
+
+    fake = {"a: cats": [1.0, 0.0], "b: parcels": [0.0, 1.0], "where is my box": [0.1, 0.9]}
+    monkeypatch.setattr(embeddings, "embed", lambda texts, *_: [fake[t] for t in texts])
+    retriever = embeddings.EmbeddingRetriever("key")
+    retriever.add_chunks([Chunk("1", "x.md", "a", "en", "a: cats"), Chunk("2", "x.md", "b", "en", "b: parcels")])
+    assert retriever.search("where is my box", top_k=1)[0][0].chunk_id == "2"

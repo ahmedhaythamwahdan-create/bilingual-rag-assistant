@@ -96,6 +96,15 @@ def main() -> None:
         f"| {tuned['name']} | {tuned['hit_at_1']}% | {tuned['hit_at_3']}% | {tuned['kw_accuracy']}% | {tuned['refusal_acc']}% | {tuned['avg_ms']} |",
         "",
     ]
+    hard = json.loads((ROOT / "eval" / "hard_dataset.json").read_text(encoding="utf-8"))
+    scores = evaluate_config("Keyword retrieval", hard, use_headings=True, use_arabic_norm=True, use_char_ngrams=True)
+    lines += [
+        "## Harder questions (reworded, dialect, and near-miss off-topic)",
+        "",
+        f"`{len(hard)}` cases. Keyword retrieval: right answer {scores['kw_accuracy']}%, "
+        f"correct refusals {scores['refusal_acc']}%.",
+        "",
+    ]
     report = "\n".join(lines)
     (ROOT / "eval" / "report.md").write_text(report, encoding="utf-8")
     print(report)

@@ -19,18 +19,20 @@ flowchart LR
 
 - **Bilingual Arabic Normalization**: Strips diacritics (`تشكيل`), normalizes Alef/Ta-Marbuta/Ya variants, and removes definite-article prefixes (`ال`).
 - **Heading-Aware Chunking**: Preserves Markdown section metadata (`source`, `section`, `language`) for accurate citations.
-- **Hallucination & Injection Guardrails**: Refuses out-of-scope questions below `MIN_RELEVANCE_SCORE` and blocks prompt-injection attempts.
+- **Refusal Guardrails**: Refuses low-scoring questions below `MIN_RELEVANCE_SCORE` and blocks a few common prompt-injection phrases.
 - **Zero-Key Local Mode + Cloud Providers**: Runs out of the box with `LLM_PROVIDER=local` and switches to `openai` or `gemini` via `.env`.
-- **Automated Evaluation Suite**: `eval/run_eval.py` benchmarks retrieval and grounding across 20 EN/AR/refusal cases.
+- **Evaluation Suite**: `eval/run_eval.py` runs an easy set and a harder set.
 
 ## Evaluation Results
 
-Dataset: `20` cases (10 EN answerable, 7 AR answerable, 3 refusal/injection).
+These measure the default keyword retrieval with no model.
 
-| Configuration | Hit@1 | Hit@3 | Keyword Accuracy | Refusal Accuracy | Avg Latency (ms) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Baseline (no headings, raw tokens) | 100.0% | 100.0% | 94.1% | 100.0% | 0.03 |
-| Tuned (headings + AR norm + char n-grams) | 100.0% | 100.0% | 100.0% | 100.0% | 0.1 |
+| Set | Right answer | Correct refusals |
+| :--- | :---: | :---: |
+| 20 questions worded like the documents (`eval/dataset.json`) | 100% | 100% |
+| 18 harder questions (`eval/hard_dataset.json`) | 58% | 50% |
+
+The easy set is too easy to prove much: the untuned baseline also finds the right document every time. The harder set shows the real limit of keyword matching. `RETRIEVAL=embeddings` uses multilingual Gemini embeddings instead; it has not been measured against either set yet, and its refusal threshold is not calibrated.
 
 ## Quickstart
 
@@ -47,7 +49,11 @@ pytest -v
 python eval/run_eval.py
 ```
 
-## Trade-offs & Next Steps
+## Security
 
-- **Local TF-IDF vs. Dense Embeddings**: Zero external dependencies make local runs fast and deterministic, while cross-lingual queries (asking in Arabic to retrieve English-only docs) would benefit from multilingual dense embeddings stored in **Supabase `pgvector`**.
-- **Document Parsing**: Supports `.md` and `.txt` directly; adding PDF extraction (`pypdf`/`pymupdf`) is the next upgrade.
+- Set `APP_PASSWORD` before exposing the app. Uploads and questions are limited to 20 a minute per client.
+- Uploads are capped at 1 MB, saved under `data/uploads/`, and all document text is escaped before display.
+
+## Next steps
+
+PDF support, a measured embeddings run, and a proper vector database for larger document sets.
