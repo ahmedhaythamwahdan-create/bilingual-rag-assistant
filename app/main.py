@@ -11,26 +11,38 @@ from pydantic import BaseModel, Field
 
 from app.chunker import chunk_document
 from app.config import BASE_DIR, settings
+from app.embeddings import EmbeddingRetriever
 from app.llm import generate_answer
 from app.retrieval import HybridRetriever
+from app.security import guard
 
-retriever = HybridRetriever(use_arabic_norm=True, use_char_ngrams=True)
+def make_retriever() -> HybridRetriever:
+    if settings.retrieval == "embeddings":
+        if not settings.gemini_api_key:
+            raise RuntimeError("RETRIEVAL=embeddings needs GEMINI_API_KEY.")
+        return EmbeddingRetriever(settings.gemini_api_key)
+    return HybridRetriever(use_arabic_norm=True, use_char_ngrams=True)
+
+
+retriever = make_retriever()
 
 
 def bootstrap_sample_docs() -> None:
-    """Load bundled sample EN/AR policy documents into the index on startup."""
+    """Index the bundled sample documents, then anything uploaded earlier."""
     retriever.clear()
-    if settings.docs_dir.exists():
-        for doc_path in sorted(settings.docs_dir.glob("*")):
-            if doc_path.suffix.lower() in {".md", ".txt"}:
-                content = doc_path.read_text(encoding="utf-8")
-                chunks = chunk_document(
-                    text=content,
-                    source=doc_path.name,
-                    chunk_size=settings.chunk_size,
-                    chunk_overlap=settings.chunk_overlap,
-                )
-                retriever.add_chunks(chunks)
+    paths: dict[str, Path] = {}
+    for folder in (settings.docs_dir, settings.upload_dir):
+        if folder.exists():
+            paths.update({p.name: p for p in sorted(folder.glob("*")) if p.suffix.lower() in {".md", ".txt"}})
+    chunks = []
+    for name, path in paths.items():
+        chunks.extend(chunk_document(
+            text=path.read_text(encoding="utf-8"),
+            source=name,
+            chunk_size=settings.chunk_size,
+            chunk_overlap=settings.chunk_overlap,
+        ))
+    retriever.add_chunks(chunks)
 
 
 @asynccontextmanager
@@ -73,6 +85,9 @@ class AskResponse(BaseModel):
     citations: list[Citation]
 
 
+app.middleware("http")(guard)
+
+
 @app.get("/", include_in_schema=False)
 def serve_ui() -> FileResponse:
     index_file = BASE_DIR / "static" / "index.html"
@@ -104,7 +119,9 @@ async def upload_document(file: UploadFile = File(...)) -> dict[str, Any]:
     filename = Path(file.filename or "uploaded.txt").name
     if not filename.lower().endswith((".md", ".txt")):
         raise HTTPException(status_code=400, detail="Only .md and .txt files are supported.")
-    raw = await file.read()
+    raw = await file.read(settings.max_upload_bytes + 1)
+    if len(raw) > settings.max_upload_bytes:
+        raise HTTPException(status_code=413, detail="File is too large.")
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -119,6 +136,8 @@ async def upload_document(file: UploadFile = File(...)) -> dict[str, Any]:
         chunk_overlap=settings.chunk_overlap,
     )
     retriever.replace_source(filename, chunks)
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    (settings.upload_dir / filename).write_bytes(raw)
     return {"uploaded": filename, "chunks_added": len(chunks), "total_chunks": len(retriever.chunks)}
 
 

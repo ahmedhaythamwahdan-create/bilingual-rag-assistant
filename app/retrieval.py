@@ -5,12 +5,9 @@ The interface (`add_chunks`, `search`) maps cleanly to Supabase `pgvector` in pr
 """
 from __future__ import annotations
 
-import json
 import math
 import re
 from collections import Counter
-from dataclasses import asdict
-from pathlib import Path
 
 from app.chunker import Chunk
 
@@ -149,15 +146,3 @@ class HybridRetriever:
 
         scored.sort(key=lambda item: item[1], reverse=True)
         return scored[:top_k]
-
-    def save(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        payload = [asdict(c) for c in self.chunks]
-        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-
-    def load(self, path: Path) -> None:
-        if not path.exists():
-            return
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        self.chunks = [Chunk(**item) for item in payload]
-        self._rebuild_index()

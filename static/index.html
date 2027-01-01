@@ -221,12 +221,14 @@
       document.getElementById("queryInput").placeholder = t.placeholder;
     }
 
+    const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
     async function loadDocs() {
       const res = await fetch("/api/documents");
       const data = await res.json();
       const el = document.getElementById("docsList");
       el.innerHTML = data.documents.map(d =>
-        `<div class="doc-item"><span>${d.name}</span><span class="badge">${d.language.toUpperCase()} · ${d.chunks}</span></div>`
+        `<div class="doc-item"><span>${esc(d.name)}</span><span class="badge">${d.language.toUpperCase()} · ${d.chunks}</span></div>`
       ).join("") + `<p class="muted">Total chunks: ${data.total_chunks}</p>`;
     }
 
@@ -265,20 +267,20 @@
         const citationsHtml = data.citations.length
           ? `<h2 style="margin-top:8px;">Citations</h2>` + data.citations.map(c =>
               `<div class="citation">
-                 <div class="citation-header"><span>[${c.index}] ${c.source} — ${c.section}</span><span>score: ${c.score}</span></div>
-                 <div class="muted">${c.snippet}</div>
+                 <div class="citation-header"><span>[${c.index}] ${esc(c.source)} — ${esc(c.section)}</span><span>score: ${c.score}</span></div>
+                 <div class="muted">${esc(c.snippet)}</div>
                </div>`
             ).join("")
           : "";
         document.getElementById("resultArea").innerHTML = `
           <div class="metrics">
             ${statusBadge}
-            <span class="badge">provider: ${data.provider}</span>
+            <span class="badge">provider: ${esc(data.provider)}</span>
             <span class="badge">${data.latency_ms} ms</span>
             <span class="badge">tokens: ${data.prompt_tokens} in / ${data.completion_tokens} out</span>
             <span class="badge">est. cost: $${data.estimated_cost_usd.toFixed(6)}</span>
           </div>
-          <div class="answer-box">${data.answer}</div>
+          <div class="answer-box">${esc(data.answer)}</div>
           ${citationsHtml}
         `;
       } finally {

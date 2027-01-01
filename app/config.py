@@ -14,7 +14,11 @@ class Settings:
     openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
     openai_model: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
-    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+    retrieval: str = os.getenv("RETRIEVAL", "keywords").lower()
+    min_embedding_score: float = float(os.getenv("MIN_EMBEDDING_SCORE", "0.55"))
+    max_upload_bytes: int = int(os.getenv("MAX_UPLOAD_BYTES", "1000000"))
 
     chunk_size: int = int(os.getenv("CHUNK_SIZE", "450"))
     chunk_overlap: int = int(os.getenv("CHUNK_OVERLAP", "80"))
@@ -22,7 +26,7 @@ class Settings:
     min_relevance_score: float = float(os.getenv("MIN_RELEVANCE_SCORE", "0.14"))
 
     docs_dir: Path = BASE_DIR / "sample_docs"
-    index_path: Path = BASE_DIR / "data" / "index.json"
+    upload_dir: Path = BASE_DIR / os.getenv("UPLOAD_DIR", "data/uploads")
 
 
 settings = Settings()

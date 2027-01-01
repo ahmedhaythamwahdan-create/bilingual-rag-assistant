@@ -14,8 +14,7 @@ from app.config import settings
 MODEL_PRICING_PER_1K = {
     "local": (0.0, 0.0),
     "gpt-4o-mini": (0.00015, 0.0006),
-    "gemini-2.0-flash": (0.0001, 0.0004),
-}
+    }
 
 SYSTEM_PROMPT = (
     "You are a bilingual (English/Arabic) policy and FAQ assistant. "
@@ -92,7 +91,8 @@ def generate_answer(
     """Generate a grounded, cited answer with guardrails and observability metrics."""
     start = time.perf_counter()
     lang = detect_language(query)
-    threshold = settings.min_relevance_score if min_score is None else min_score
+    default = settings.min_embedding_score if settings.retrieval == "embeddings" else settings.min_relevance_score
+    threshold = default if min_score is None else min_score
 
     # Guardrail 1: Prompt injection detection
     if INJECTION_PATTERNS.search(query):
@@ -130,6 +130,9 @@ def generate_answer(
     ]
     user_prompt = f"Context:\n" + "\n\n".join(context_blocks) + f"\n\nQuestion: {query}"
     provider = settings.llm_provider
+    failure = "local"
+    if provider != "local" and not getattr(settings, f"{provider}_api_key", ""):
+        failure = f"local ({provider} has no API key)"
 
     # Optional OpenAI provider
     if provider == "openai" and settings.openai_api_key:
@@ -164,18 +167,19 @@ def generate_answer(
                 estimated_cost_usd=_estimate_cost(settings.openai_model, pt, ct),
                 latency_ms=latency_ms,
             )
-        except Exception:
-            provider = "local"
+        except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
+            failure = f"local ({provider} failed: {exc.__class__.__name__})"
 
     # Optional Gemini provider
     if provider == "gemini" and settings.gemini_api_key:
         try:
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{settings.gemini_model}:generateContent?key={settings.gemini_api_key}"
+                f"{settings.gemini_model}:generateContent"
             )
             resp = httpx.post(
                 url,
+                headers={"x-goog-api-key": settings.gemini_api_key},
                 json={
                     "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
                     "contents": [{"parts": [{"text": user_prompt}]}],
@@ -199,8 +203,8 @@ def generate_answer(
                 estimated_cost_usd=_estimate_cost(settings.gemini_model, pt, ct),
                 latency_ms=latency_ms,
             )
-        except Exception:
-            provider = "local"
+        except (httpx.HTTPError, KeyError, IndexError, ValueError) as exc:
+            failure = f"local ({provider} failed: {exc.__class__.__name__})"
 
     # Default local extractive mode (deterministic, zero cost, grounded)
     answer = _local_grounded_answer(query, retrieved, lang)
@@ -210,7 +214,7 @@ def generate_answer(
     return GenerationResult(
         answer=answer,
         refused=False,
-        provider="local",
+        provider=failure,
         model="local",
         prompt_tokens=pt,
         completion_tokens=ct,
